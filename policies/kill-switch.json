@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "QuarantineOneAgent",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:OriginIdentity/Subject": "__ROGUE_SPIFFE_ID__",
+          "aws:OriginIdentity/Issuer": "__PROVIDER_ARN__"
+        }
+      }
+    }
+  ]
+}

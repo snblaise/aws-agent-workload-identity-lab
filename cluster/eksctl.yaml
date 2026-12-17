@@ -1,0 +1,48 @@
+# Small, short-lived lab cluster. Public subnets and no NAT gateway keep the cost
+# at roughly $0.18/hour (control plane + 2 x t3.medium). Delete it after each session.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: awi-lab
+  region: us-east-1
+  version: "1.36"
+  tags:
+    purpose: medium-lab
+    project: awi-lab
+autoModeConfig:
+  enabled: false                       # this lab uses a managed node group
+vpc:
+  nat:
+    gateway: Disable
+  clusterEndpoints:
+    publicAccess: true
+    privateAccess: true
+  publicAccessCIDRs: ["__MY_IP__/32"]   # filled in by 10-create.sh
+addons:
+  - name: eks-pod-identity-agent        # v1.5.0-eksbuild.3 or later is required
+    version: latest
+    # Without this the agent has no SPIFFE CSI driver, and pods with workload
+    # identity hang in ContainerCreating ("driver ... not found").
+    configurationValues: '{"workloadIdentity":{"enabled":true}}'
+  - name: vpc-cni
+  - name: coredns
+  - name: kube-proxy
+managedNodeGroups:
+  - name: ng-1
+    amiFamily: AmazonLinux2023           # Amazon Linux 2 is not supported
+    instanceType: t3.medium
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 2
+    privateNetworking: false
+    disableIMDSv1: true
+    tags:
+      purpose: medium-lab
+      project: awi-lab
+    iam:
+      attachPolicy:                      # the node's Pod Identity Agent fetches trust bundles
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:GetTrustBundles
+            Resource: "*"

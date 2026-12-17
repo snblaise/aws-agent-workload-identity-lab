@@ -1,0 +1,15 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EksPodIdentityWithWorkloadIdentity",
+      "Effect": "Allow",
+      "Principal": { "Service": "pods.eks.amazonaws.com" },
+      "Action": ["sts:AssumeRole", "sts:TagSession", "sts:SetContext"],
+      "Condition": {
+        "StringEquals": { "aws:SourceAccount": "__ACCOUNT__" },
+        "ArnEquals": { "aws:SourceArn": "arn:aws:eks:__REGION__:__ACCOUNT__:cluster/__CLUSTER__" }
+      }
+    }
+  ]
+}

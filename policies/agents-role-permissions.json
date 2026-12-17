@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SharedRoleReadsBothLabBuckets",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:ListBucket"],
+      "Resource": [
+        "arn:aws:s3:::__SENSITIVE_BUCKET__", "arn:aws:s3:::__SENSITIVE_BUCKET__/*",
+        "arn:aws:s3:::__DOCS_BUCKET__", "arn:aws:s3:::__DOCS_BUCKET__/*"
+      ]
+    },
+    {
+      "Sid": "IssueJwtSvidsForExternalApis",
+      "Effect": "Allow",
+      "Action": "sts:GetWebIdentityToken",
+      "Resource": "*"
+    }
+  ]
+}

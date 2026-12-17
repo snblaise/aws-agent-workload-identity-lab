@@ -1,0 +1,9 @@
+# Lab state and raw output can contain account IDs, ARNs and tokens. Never commit them.
+.lab-state
+.lab-state.tmp
+.out/
+captures/raw/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store

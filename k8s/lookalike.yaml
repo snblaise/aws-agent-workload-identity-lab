@@ -1,0 +1,25 @@
+# Lab 5: a pod that copies payments-agent's service account name and role,
+# but runs in a different namespace.
+apiVersion: v1
+kind: Namespace
+metadata: { name: sandbox }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: payments-agent, namespace: sandbox }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: payments-agent, namespace: sandbox }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: payments-agent } }
+  template:
+    metadata: { labels: { app: payments-agent } }
+    spec:
+      serviceAccountName: payments-agent
+      containers:
+        - name: agent
+          image: public.ecr.aws/aws-cli/aws-cli:latest
+          command: ["sleep", "infinity"]
+          resources: { requests: { cpu: 25m, memory: 64Mi } }

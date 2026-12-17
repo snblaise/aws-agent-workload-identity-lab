@@ -1,0 +1,65 @@
+# Three stand-in "agents". The identity mechanism doesn't care what runs inside
+# the pod, so each one is the AWS CLI image waiting for commands from the lab scripts.
+apiVersion: v1
+kind: Namespace
+metadata: { name: agents }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: research-agent, namespace: agents }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: payments-agent, namespace: agents }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: rogue-agent, namespace: agents }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: research-agent, namespace: agents }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: research-agent } }
+  template:
+    metadata: { labels: { app: research-agent } }
+    spec:
+      serviceAccountName: research-agent
+      containers:
+        - name: agent
+          image: public.ecr.aws/aws-cli/aws-cli:latest
+          command: ["sleep", "infinity"]
+          resources: { requests: { cpu: 25m, memory: 64Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: payments-agent, namespace: agents }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: payments-agent } }
+  template:
+    metadata: { labels: { app: payments-agent } }
+    spec:
+      serviceAccountName: payments-agent
+      containers:
+        - name: agent
+          image: public.ecr.aws/aws-cli/aws-cli:latest
+          command: ["sleep", "infinity"]
+          resources: { requests: { cpu: 25m, memory: 64Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: rogue-agent, namespace: agents }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: rogue-agent } }
+  template:
+    metadata: { labels: { app: rogue-agent } }
+    spec:
+      serviceAccountName: rogue-agent
+      containers:
+        - name: agent
+          image: public.ecr.aws/aws-cli/aws-cli:latest
+          command: ["sleep", "infinity"]
+          resources: { requests: { cpu: 25m, memory: 64Mi } }

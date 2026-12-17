@@ -110,11 +110,14 @@ def test_jwt_claim_reads_sub_without_printing_token(keypair):
 
 def test_redact_masks_identifiers(keypair):
     key, _ = keypair
+    # Assemble a fake key at run time so no key-shaped literal sits in the
+    # source (secret scanners flag those even when they are made up).
+    fake_key_id = "ASIA" + "X" * 16
     raw = (f"arn:aws:iam::444455556666:workload-identity-provider/awi-lab-provider "
            f"https://wie-7f3a91c2e40b.workloads.tokens.sts.global.api.aws "
-           f"ASIAQWERTYUIOPASDFGH o-abcd123456 10.0.12.34 user/myadmin {make_token(key)}")
+           f"{fake_key_id} o-abcd123456 10.0.12.34 user/myadmin {make_token(key)}")
     out = redact.redact(raw, ["myadmin"])
-    for secret in ("444455556666", "wie-7f3a91c2e40b", "ASIAQWERTYUIOPASDFGH", "o-abcd123456", "10.0.12.34", "myadmin", "eyJ"):
+    for secret in ("444455556666", "wie-7f3a91c2e40b", fake_key_id, "o-abcd123456", "10.0.12.34", "myadmin", "eyJ"):
         assert secret not in out
     assert "arn:aws:iam::111122223333:workload-identity-provider/awi-lab-provider" in out
     assert "<jwt redacted>" in out

@@ -172,3 +172,26 @@ def test_trail_report_shows_refused_pod_credentials():
           "userIdentity": {"type": "AssumedRole"}, "requestParameters": {"clusterName": "awi-lab", "token": "HIDDEN"}}
     (row,) = trail_report.rows([ev])
     assert row["agent"] == "(a pod on awi-lab)" and row["result"] == "AccessDenied"
+
+
+def test_api_block_list_rejects_a_valid_token(keypair):
+    # AWS can't recall an issued token; the API has to refuse the subject itself.
+    key, jwks = keypair
+    with pytest.raises(verify_jwt.Rejected, match="this API blocks"):
+        verify_jwt.verify(make_token(key), ISSUER, AUD, [PAY], jwks, denied_subjects=[PAY])
+    assert verify_jwt.verify(make_token(key), ISSUER, AUD, [PAY], jwks, denied_subjects=[RESEARCH])["sub"] == PAY
+
+
+def test_trail_report_shows_where_a_call_came_from():
+    base = {"eventName": "GetObject", "eventTime": "2026-12-17T00:00:00Z",
+            "userIdentity": {"onBehalfOf": {"subject": PAY}}, "requestParameters": {"key": "payroll.csv"}}
+    via_endpoint = dict(base, vpcEndpointId="vpce-0example", sourceIPAddress="10.0.1.5")
+    from_laptop = dict(base, sourceIPAddress="203.0.113.10", errorCode="AccessDenied")
+    from_service = dict(base, sourceIPAddress="eks.amazonaws.com")
+    got = [r["via"] for r in trail_report.rows([via_endpoint, from_laptop, from_service])]
+    assert got == ["vpc endpoint", "public IP", "aws service"]
+
+
+def test_redact_masks_network_resource_ids():
+    out = redact.redact("endpoint vpce-0a1b2c3d4e5f60718 in vpc-0123abcd and rtb-89abcdef01234567")
+    assert out == "endpoint vpce-0example0000000 in vpc-0example0000000 and rtb-0example0000000"

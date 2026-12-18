@@ -7,3 +7,11 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .DS_Store
+
+# Copied agent credentials and tokens. Lab 7 keeps them in a temp folder outside the
+# repo and deletes them on exit; these patterns are a second guard.
+*.env
+*.jwt
+tokens/
+kubeconfig*
+.aws/

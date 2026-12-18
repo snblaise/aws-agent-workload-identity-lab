@@ -1,0 +1,18 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "RevokeOneAgentsOlderSessions",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:OriginIdentity/Subject": "__PAYMENTS_SPIFFE_ID__",
+          "aws:OriginIdentity/Issuer": "__PROVIDER_ARN__"
+        },
+        "DateLessThan": { "aws:TokenIssueTime": "__ISSUED_BEFORE__" }
+      }
+    }
+  ]
+}

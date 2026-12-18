@@ -30,6 +30,16 @@ def short_subject(subject: str) -> str:
     return subject
 
 
+def network(r: Dict) -> str:
+    """Where the call came from: the lab's VPC endpoint, an AWS service, or a public IP."""
+    if r.get("vpcEndpointId"):
+        return "vpc endpoint"
+    src = r.get("sourceIPAddress") or ""
+    if src.endswith(".amazonaws.com") or src == "AWS Internal":
+        return "aws service"
+    return "public IP" if src else ""
+
+
 def rows(records: Iterable[Dict]) -> List[Dict]:
     out = []
     for r in records:
@@ -57,6 +67,7 @@ def rows(records: Iterable[Dict]) -> List[Dict]:
             "event": name,
             "agent": agent,
             "target": target,
+            "via": network(r),
             "result": r.get("errorCode") or "OK",
         })
     return sorted(out, key=lambda x: x["time"])
@@ -65,9 +76,9 @@ def rows(records: Iterable[Dict]) -> List[Dict]:
 def main(paths: List[str]) -> int:
     records = [rec for p in paths for rec in load_records(p)]
     table = rows(records)
-    print(f"{'time (UTC)':<21} {'event':<29} {'agent identity':<26} {'object/role':<16} result")
+    print(f"{'time (UTC)':<21} {'event':<29} {'agent identity':<26} {'object/role':<16} {'via':<13} result")
     for r in table:
-        print(f"{r['time']:<21} {r['event']:<29} {r['agent']:<26} {r['target']:<16} {r['result']}")
+        print(f"{r['time']:<21} {r['event']:<29} {r['agent']:<26} {r['target']:<16} {r['via']:<13} {r['result']}")
     return 0
 
 

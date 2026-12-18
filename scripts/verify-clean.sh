@@ -17,5 +17,6 @@ check "Workload identity providers" "$(aws iam list-workload-identity-providers 
 check "IAM roles named awi-lab*/eksctl-awi-lab*" "$(aws iam list-roles --query "Roles[?starts_with(RoleName,'awi-lab') || starts_with(RoleName,'eksctl-$CLUSTER')].RoleName" --output text)"
 check "CloudTrail trail"           "$(aws cloudtrail describe-trails --trail-name-list "$TRAIL" --query 'trailList[].Name' --output text 2>/dev/null)"
 check "S3 buckets awi-lab-*"       "$(aws s3api list-buckets --query "Buckets[?starts_with(Name,'awi-lab-')].Name" --output text)"
+check "S3 VPC endpoints (lab 7)"    "$(aws ec2 describe-vpc-endpoints --filters "Name=tag:project,Values=awi-lab" --query "VpcEndpoints[?State!='deleted'].VpcEndpointId" --output text)"
 check "CloudWatch log groups"      "$(aws logs describe-log-groups --log-group-name-prefix "/aws/eks/$CLUSTER" --query 'logGroups[].logGroupName' --output text)"
 exit $left

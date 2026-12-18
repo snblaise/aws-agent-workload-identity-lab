@@ -1,0 +1,35 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyReadsFromAnyOtherIdentity",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::__SENSITIVE_BUCKET__/*",
+      "Condition": {
+        "StringNotEquals": { "aws:OriginIdentity/Subject": "__PAYMENTS_SPIFFE_ID__" }
+      }
+    },
+    {
+      "Sid": "DenyReadsFromAnyOtherProvider",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::__SENSITIVE_BUCKET__/*",
+      "Condition": {
+        "StringNotEquals": { "aws:OriginIdentity/Issuer": "__PROVIDER_ARN__" }
+      }
+    },
+    {
+      "Sid": "DenyReadsFromOutsideTheClusterVpc",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::__SENSITIVE_BUCKET__/*",
+      "Condition": {
+        "StringNotEquals": { "aws:SourceVpce": "__VPCE_ID__" }
+      }
+    }
+  ]
+}

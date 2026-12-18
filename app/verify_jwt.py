@@ -7,7 +7,11 @@ issuer, audience and expiry, and then decides whether the subject (the
 agent's SPIFFE ID) is allowed.
 
 Usage:
-  verify_jwt.py --issuer URL --audience AUD --allow-sub SPIFFE_ID --token-file FILE
+  verify_jwt.py --issuer URL --audience AUD --allow-sub SPIFFE_ID [--deny-sub SPIFFE_ID] --token-file FILE
+
+--deny-sub is the API's own block list. AWS can't recall a token it has
+already issued, so an API that wants to cut an agent off before its tokens
+expire has to refuse the subject itself.
 
 Prints ACCEPTED or REJECTED with a reason, never the token. Exit code 0 when
 accepted, 1 when rejected.
@@ -42,7 +46,8 @@ def discover_jwks(issuer: str, fetch: Callable[[str], Dict] = fetch_json) -> Dic
     return fetch(config["jwks_uri"])
 
 
-def verify(token: str, issuer: str, audience: str, allowed_subjects: Iterable[str], jwks: Dict) -> Dict:
+def verify(token: str, issuer: str, audience: str, allowed_subjects: Iterable[str], jwks: Dict,
+           denied_subjects: Iterable[str] = ()) -> Dict:
     try:
         header = jwt.get_unverified_header(token)
     except jwt.PyJWTError as e:
@@ -69,6 +74,8 @@ def verify(token: str, issuer: str, audience: str, allowed_subjects: Iterable[st
         raise Rejected("token was issued by a different issuer")
     except jwt.PyJWTError as e:
         raise Rejected(f"invalid token: {e}")
+    if claims["sub"] in set(denied_subjects):
+        raise Rejected(f"valid token, but this API blocks {claims['sub']}")
     if claims["sub"] not in set(allowed_subjects):
         raise Rejected(f"valid token, but {claims['sub']} is not allowed")
     return claims
@@ -79,11 +86,12 @@ def main(argv=None) -> int:
     p.add_argument("--issuer", required=True)
     p.add_argument("--audience", required=True)
     p.add_argument("--allow-sub", action="append", required=True, help="allowed SPIFFE ID (repeatable)")
+    p.add_argument("--deny-sub", action="append", default=[], help="blocked SPIFFE ID (repeatable)")
     p.add_argument("--token-file", required=True)
     a = p.parse_args(argv)
     token = open(a.token_file).read().strip()
     try:
-        claims = verify(token, a.issuer, a.audience, a.allow_sub, discover_jwks(a.issuer))
+        claims = verify(token, a.issuer, a.audience, a.allow_sub, discover_jwks(a.issuer), a.deny_sub)
     except Rejected as e:
         print(f"REJECTED: {e}")
         return 1

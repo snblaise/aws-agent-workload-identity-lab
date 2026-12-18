@@ -10,6 +10,7 @@ Reads stdin, writes stdout. Masks:
   - OIDC issuer host IDs               -> exampleissuerid (https://<id>.workloads.tokens.sts.global.api.aws)
   - AWS Organizations IDs              -> o-exampleorgid
   - IPv4 addresses                     -> 203.0.113.10 (documentation range)
+  - VPC, endpoint, subnet, route table, security group and instance IDs -> vpce-0example0000000 etc.
   - extra literal strings passed with --mask (e.g. an IAM user name)
 """
 import argparse
@@ -25,6 +26,7 @@ PATTERNS = [
     (re.compile(r"\bwie-[a-z0-9]{6,}\b"), "wie-EXAMPLE"),
     (re.compile(r"\bo-[a-z0-9]{10,32}\b"), "o-exampleorgid"),
     (re.compile(r"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b"), "203.0.113.10"),
+    (re.compile(r"\b(vpce|vpc|subnet|rtb|sg|eni|i)-[0-9a-f]{8,17}\b"), r"\1-0example0000000"),
 ]
 
 

@@ -59,13 +59,20 @@ scripts/40-lab3.sh        # bucket policy on the agent's identity
 scripts/50-lab4.sh        # kill switch for one agent
 scripts/60-lab5.sh        # look-alike pod and the attestation policy
 scripts/70-lab6.sh        # JWT-SVID verified by an outside API
+scripts/75-lab7.sh        # stolen credentials replayed; kill switch vs. what was already issued
 scripts/80-evidence.sh    # CloudTrail: which agent did what (allow ~15 min)
 scripts/99-cleanup.sh     # delete everything
 scripts/verify-clean.sh   # prove nothing is left
 ```
 
 To share output safely, pipe it through `python3 app/redact.py`. It masks account
-IDs, access key IDs, JWTs, the OIDC issuer endpoint ID, organization IDs and IP addresses.
+IDs, access key IDs, JWTs, the OIDC issuer endpoint ID, organization IDs, IP addresses
+and VPC resource IDs.
+
+Lab 7 copies an agent's live session out of its pod to replay it, as an attacker with a
+shell in the pod could. The copies stay in a private temporary folder that is deleted when
+the script exits, and the script never prints them. It also adds an S3 gateway endpoint to
+the cluster's VPC; `99-cleanup.sh` deletes it before the cluster.
 
 ## Tests
 
@@ -83,6 +90,7 @@ uv run --no-project --with 'pyjwt[crypto]==2.10.1' --with pytest python3 -m pyte
 | 4 | A Deny keyed to rogue-agent's identity blocks it everywhere, including `sts:GetWebIdentityToken`; the other agents keep working |
 | 5 | A look-alike in namespace `sandbox` gets a different ID and is denied payroll; once the attestation policy requires namespace `agents`, it gets **no credentials at all** |
 | 6 | The verifier accepts payments-agent's JWT-SVID and rejects a wrong audience, another agent's valid token and an edited payload |
+| 7 | payments-agent's stolen session reads payroll from quarantined rogue-agent's pod **and** a laptop; `aws:SourceVpce` stops the laptop but not the pod in the same VPC. The kill switch denies sessions issued before it, but a token already given to an outside API is accepted until it expires (or the API blocks the subject). A Deny on `aws:TokenIssueTime` scoped to the agent's subject lets the restarted agent back in and keeps the stolen session out |
 
 ## Things the documentation doesn't make obvious
 
@@ -107,6 +115,11 @@ As of the December 2026 preview:
 - **Create the Pod Identity association, then wait before starting the pod.** A pod started
   seconds after its association can come up with no credentials.
 - **With the SPIFFE scheme you choose the trust domain.** Pick one without your account ID.
+- **Inside the cluster, a replayed session looks exactly like the agent in CloudTrail**: same
+  identity, access key ID, source address and client. Only a replay from outside the VPC
+  stands out (different IP, no VPC endpoint).
+- **The Pod Identity Agent hands a pod a cached session.** Copying the credentials twice gave
+  the same session; a restarted pod got a new one.
 - **The provider's `ProviderId` (`AWPA...`) and issuer hostname are account-specific.**
   `app/redact.py` masks both.
 

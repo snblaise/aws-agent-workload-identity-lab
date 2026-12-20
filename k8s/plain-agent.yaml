@@ -1,0 +1,21 @@
+# Lab 8: a fourth pod on the same shared role, with no workload identity.
+# Its sessions carry no aws:OriginIdentity/Subject at all.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: plain-agent, namespace: agents }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: plain-agent, namespace: agents }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: plain-agent } }
+  template:
+    metadata: { labels: { app: plain-agent } }
+    spec:
+      serviceAccountName: plain-agent
+      containers:
+        - name: agent
+          image: public.ecr.aws/aws-cli/aws-cli:latest
+          command: ["sleep", "infinity"]
+          resources: { requests: { cpu: 25m, memory: 64Mi } }

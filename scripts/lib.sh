@@ -78,6 +78,20 @@ try_read() {
   read_result "$rc" "$out"
 }
 
+# Can a pod still get a token for the outside API? Prints ISSUED, DENIED, NO CREDENTIALS or ERROR. The token is discarded.
+try_token() {  # try_token <ns> <agent>
+  local out rc=0
+  out=$(in_pod "$1" "$2" "aws sts get-web-identity-token --token-type JWT_SVID --signing-algorithm RS256 --audience $AUDIENCE --duration-seconds 300 2>&1 >/dev/null" 2>/dev/null) || rc=$?
+  [[ $rc == 0 ]] && echo ISSUED || read_result "$rc" "$out"
+}
+
+# Can a pod list a bucket? Prints ALLOWED, DENIED, NO CREDENTIALS or ERROR.
+try_list() {  # try_list <ns> <agent> <bucket>
+  local out rc=0
+  out=$(in_pod "$1" "$2" "aws s3api list-objects-v2 --bucket $3 --max-items 1 --cli-connect-timeout 10 --cli-read-timeout 10 2>&1 >/dev/null" 2>/dev/null) || rc=$?
+  read_result "$rc" "$out"
+}
+
 read_table() {  # read_table <ns> <bucket> <key> <agent...>
   local ns=$1 bucket=$2 key=$3; shift 3
   for a in "$@"; do

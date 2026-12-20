@@ -60,6 +60,7 @@ scripts/50-lab4.sh        # kill switch for one agent
 scripts/60-lab5.sh        # look-alike pod and the attestation policy
 scripts/70-lab6.sh        # JWT-SVID verified by an outside API
 scripts/75-lab7.sh        # stolen credentials replayed; kill switch vs. what was already issued
+scripts/77-lab8.sh        # trim the shared role to what each agent did, per CloudTrail
 scripts/80-evidence.sh    # CloudTrail: which agent did what (allow ~15 min)
 scripts/99-cleanup.sh     # delete everything
 scripts/verify-clean.sh   # prove nothing is left
@@ -73,6 +74,11 @@ Lab 7 copies an agent's live session out of its pod to replay it, as an attacker
 shell in the pod could. The copies stay in a private temporary folder that is deleted when
 the script exits, and the script never prints them. It also adds an S3 gateway endpoint to
 the cluster's VPC; `99-cleanup.sh` deletes it before the cluster.
+
+Lab 8 records each agent's calls in CloudTrail and builds two role policies from them with
+`app/usage_policy.py`: the union of everything the role did, and one Allow statement per
+agent identity. It adds a fourth pod, `plain-agent`, on the same role without workload
+identity, and reuses lab 5's look-alike. Both are deleted with the cluster.
 
 ## Tests
 
@@ -91,6 +97,7 @@ uv run --no-project --with 'pyjwt[crypto]==2.10.1' --with pytest python3 -m pyte
 | 5 | A look-alike in namespace `sandbox` gets a different ID and is denied payroll; once the attestation policy requires namespace `agents`, it gets **no credentials at all** |
 | 6 | The verifier accepts payments-agent's JWT-SVID and rejects a wrong audience, another agent's valid token and an edited payload |
 | 7 | payments-agent's stolen session reads payroll from quarantined rogue-agent's pod **and** a laptop; `aws:SourceVpce` stops the laptop but not the pod in the same VPC. The kill switch denies sessions issued before it, but a token already given to an outside API is accepted until it expires (or the API blocks the subject). A Deny on `aws:TokenIssueTime` scoped to the agent's subject lets the restarted agent back in and keeps the stolen session out |
+| 8 | With no bucket policy and no Deny, `app/usage_policy.py` rebuilt the role from each agent's CloudTrail calls. Trimmed to the **union**, unused permissions (ListBucket, an untouched file) were gone, but research-agent and rogue-agent could still read payroll and both outsiders still read the handbook. Trimmed to **one Allow statement per agent identity**, each agent could do only its own job; the lab 5 look-alike and a pod with no identity got nothing; a file no agent read during the observation broke |
 
 ## Things the documentation doesn't make obvious
 
@@ -118,6 +125,12 @@ As of the December 2026 preview:
 - **Inside the cluster, a replayed session looks exactly like the agent in CloudTrail**: same
   identity, access key ID, source address and client. Only a replay from outside the VPC
   stands out (different IP, no VPC endpoint).
+- **A shared role's union is still everyone's permissions.** Trimming a shared role to what it
+  was used for removes unused permissions but still lets one agent do another's job. Per-agent
+  Allow statements on `aws:OriginIdentity/Subject` fix that, and fail closed for sessions with
+  no identity or someone else's.
+- **CloudTrail times have one-second resolution.** When you open an observation window, leave a
+  gap of a few seconds, or a call made just before can land inside it.
 - **The Pod Identity Agent hands a pod a cached session.** Copying the credentials twice gave
   the same session; a restarted pod got a new one.
 - **The provider's `ProviderId` (`AWPA...`) and issuer hostname are account-specific.**

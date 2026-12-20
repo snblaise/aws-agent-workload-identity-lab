@@ -195,3 +195,77 @@ def test_trail_report_shows_where_a_call_came_from():
 def test_redact_masks_network_resource_ids():
     out = redact.redact("endpoint vpce-0a1b2c3d4e5f60718 in vpc-0123abcd and rtb-89abcdef01234567")
     assert out == "endpoint vpce-0example0000000 in vpc-0example0000000 and rtb-0example0000000"
+
+
+# --- usage_policy: rebuild the shared role from what each agent did ---------------
+import usage_policy  # noqa: E402
+
+ROLE = "awi-lab-agents-role"
+SINCE = "2026-12-18T10:00:00Z"
+PROVIDER = "arn:aws:iam::111122223333:workload-identity-provider/awi-lab-provider"
+
+
+def ev(subject, name, source="s3.amazonaws.com", bucket=None, key=None, t="2026-12-18T10:05:00Z",
+       role=ROLE, error=None):
+    r = {"eventTime": t, "eventName": name, "eventSource": source,
+         "userIdentity": {"arn": f"arn:aws:sts::111122223333:assumed-role/{role}/eks-awi-lab-x",
+                          **({"onBehalfOf": {"subject": subject}} if subject else {})},
+         "requestParameters": {k: v for k, v in (("bucketName", bucket), ("key", key)) if v}}
+    if error:
+        r["errorCode"] = error
+    return r
+
+
+def sample_records():
+    return [
+        ev(RESEARCH, "GetObject", bucket="docs", key="handbook.txt"),
+        ev(PAY, "GetObject", bucket="sensitive", key="payroll.csv"),
+        ev(PAY, "GetObject", bucket="docs", key="handbook.txt"),
+        ev(PAY, "GetWebIdentityToken", source="sts.amazonaws.com"),
+        ev(PAY, "AssumeRole", source="sts.amazonaws.com"),                       # plumbing, skipped
+        ev(RESEARCH, "GetObject", bucket="sensitive", key="payroll.csv", error="AccessDenied"),  # denied
+        ev(RESEARCH, "ListObjectsV2", bucket="sensitive", t="2026-12-18T09:59:59Z"),  # before --since
+        ev(PAY, "PutObject", bucket="docs", key="x", role="some-other-role"),    # another role
+        ev(None, "GetObject", bucket="docs", key="handbook.txt"),                # no workload identity
+    ]
+
+
+def test_usage_keeps_only_successful_calls_by_the_role_since_the_start():
+    u = usage_policy.usage(sample_records(), SINCE, ROLE)
+    assert dict(u[RESEARCH]) == {"s3:GetObject": {"arn:aws:s3:::docs/handbook.txt"}}
+    assert dict(u[PAY]) == {"s3:GetObject": {"arn:aws:s3:::sensitive/payroll.csv", "arn:aws:s3:::docs/handbook.txt"},
+                            "sts:GetWebIdentityToken": {"*"}}
+    assert dict(u[""]) == {"s3:GetObject": {"arn:aws:s3:::docs/handbook.txt"}}
+
+
+def test_union_policy_is_every_agent_combined():
+    pol = usage_policy.union_policy(usage_policy.usage(sample_records(), SINCE, ROLE))
+    by_action = {s["Action"]: s["Resource"] for s in pol["Statement"]}
+    assert set(by_action["s3:GetObject"]) == {"arn:aws:s3:::docs/handbook.txt", "arn:aws:s3:::sensitive/payroll.csv"}
+    assert by_action["sts:GetWebIdentityToken"] == "*"
+    assert all("Condition" not in s for s in pol["Statement"])
+
+
+def test_per_agent_policy_ties_each_statement_to_one_identity():
+    pol = usage_policy.per_agent_policy(usage_policy.usage(sample_records(), SINCE, ROLE), PROVIDER)
+    grants = {}
+    for s in pol["Statement"]:
+        subj = s["Condition"]["StringEquals"]["aws:OriginIdentity/Subject"]
+        assert s["Condition"]["StringEquals"]["aws:OriginIdentity/Issuer"] == PROVIDER
+        res = s["Resource"] if isinstance(s["Resource"], list) else [s["Resource"]]
+        acts = s["Action"] if isinstance(s["Action"], list) else [s["Action"]]
+        for a in acts:
+            grants.setdefault(subj, {}).setdefault(a, set()).update(res)
+    assert grants[RESEARCH] == {"s3:GetObject": {"arn:aws:s3:::docs/handbook.txt"}}
+    assert grants[PAY]["sts:GetWebIdentityToken"] == {"*"}
+    # GetObject never spills onto "*" just because the same agent also used an STS action
+    assert "*" not in grants[PAY]["s3:GetObject"]
+    assert "" not in grants  # no statement for calls without a workload identity
+
+
+def test_require_reports_what_cloudtrail_has_not_delivered_yet():
+    u = usage_policy.usage(sample_records(), SINCE, ROLE)
+    assert usage_policy.missing(u, [PAY, f"sts:GetWebIdentityToken@{PAY}"]) == []
+    assert usage_policy.missing(u, [f"sts:GetWebIdentityToken@{RESEARCH}"]) == [f"sts:GetWebIdentityToken@{RESEARCH}"]
+    rogue = PAY.replace("payments-agent", "rogue-agent")
+    assert usage_policy.missing(u, [rogue]) == [rogue]
